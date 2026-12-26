@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
@@ -19,6 +20,8 @@ public sealed class AudioVisualizer : IDisposable
     private int _channels = 2, _rate = 48000;
     private bool _float = true;
     private long _loudAt;
+    private long _seq;      // samples written, so a frame knows whether there is anything new
+    private long _seen;     // the value of _seq at the last FFT
 
     private readonly float[] _window = Spectrum.Hann(Size);
     private readonly float[] _re = new float[Size], _im = new float[Size];
@@ -78,34 +81,76 @@ public sealed class AudioVisualizer : IDisposable
     {
         int bytesPerSample = _float ? 4 : 2;
         int frames = buffer.Length / (bytesPerSample * _channels);
+        if (frames == 0) return;
         float peak = 0;
         lock (_lock)
         {
-            for (int i = 0; i < frames; i++)
-            {
-                float sum = 0;
-                for (int c = 0; c < _channels; c++)
-                {
-                    int at = (i * _channels + c) * bytesPerSample;
-                    sum += _float ? BitConverter.ToSingle(buffer.Slice(at, 4)) : BitConverter.ToInt16(buffer.Slice(at, 2)) / 32768f;
-                }
-                float v = sum / _channels;
-                if (Math.Abs(v) > peak) peak = Math.Abs(v);
-                _ring[_write] = v;
-                _write = (_write + 1) % _ring.Length;
-            }
+            // read the samples as they are (one cast, no call per sample)
+            if (_float) peak = Write(MemoryMarshal.Cast<byte, float>(buffer), frames);
+            else peak = Write(MemoryMarshal.Cast<byte, short>(buffer), frames);
+            Interlocked.Increment(ref _seq);
         }
         if (peak > 0.004f && (flags & AudioClientBufferFlags.Silent) == 0) Interlocked.Exchange(ref _loudAt, Environment.TickCount64);
+    }
+
+    /// <summary>The samples mixed to one channel into the ring; the loudest one of them.</summary>
+    private float Write(ReadOnlySpan<float> samples, int frames)
+    {
+        float peak = 0;
+        int w = _write, n = _ring.Length;
+        for (int i = 0; i < frames; i++)
+        {
+            int at = i * _channels;
+            float sum = 0;
+            for (int c = 0; c < _channels; c++) sum += samples[at + c];
+            float v = sum / _channels;
+            float a = Math.Abs(v);
+            if (a > peak) peak = a;
+            _ring[w] = v;
+            if (++w == n) w = 0;
+        }
+        _write = w;
+        return peak;
+    }
+
+    private float Write(ReadOnlySpan<short> samples, int frames)
+    {
+        float peak = 0;
+        int w = _write, n = _ring.Length;
+        for (int i = 0; i < frames; i++)
+        {
+            int at = i * _channels;
+            float sum = 0;
+            for (int c = 0; c < _channels; c++) sum += samples[at + c] / 32768f;
+            float v = sum / _channels;
+            float a = Math.Abs(v);
+            if (a > peak) peak = a;
+            _ring[w] = v;
+            if (++w == n) w = 0;
+        }
+        _write = w;
+        return peak;
     }
 
     /// <summary>One frame: the newest 2048 samples through a Hann window and the FFT into the bands.</summary>
     public void Frame()
     {
         if (_rec == null) return;
+        // nothing new since the last frame (silence, a quiet device): the same numbers would come out,
+        // so only the bars go on settling
+        long seq = Interlocked.Read(ref _seq);
+        if (seq == _seen) { Spectrum.Smooth(Bands, _now); return; }
+        _seen = seq;
         lock (_lock)
         {
-            int start = (_write - Size + _ring.Length) % _ring.Length;
-            for (int i = 0; i < Size; i++) { _re[i] = _ring[(start + i) % _ring.Length] * _window[i]; _im[i] = 0; }
+            int n = _ring.Length, start = _write - Size;
+            if (start < 0) start += n;
+            // two straight copies, as the ring may wrap round
+            int first = n - start;
+            if (first > Size) first = Size;
+            for (int i = 0; i < first; i++) _re[i] = _ring[start + i] * _window[i];
+            for (int i = first; i < Size; i++) _re[i] = _ring[i - first] * _window[i];
+            Array.Clear(_im);
         }
         Spectrum.Fft(_re, _im);
         Spectrum.Bands(_re, _im, _edges, _now);

@@ -126,6 +126,10 @@ public partial class MainWindow
         Log.Write("perf: " + TopCosts(_costsDone, _costsDoneTicks, _cpuDone).Replace(Environment.NewLine, " | "));
     }
 
+    // one handle to this process for every reading, not a new one each time (the log asks every few minutes)
+    private static Process? _me;
+    private static Process Me => _me ??= Process.GetCurrentProcess();
+
     private long _memBase, _memBaseAt;
 
     /// <summary>
@@ -136,7 +140,7 @@ public partial class MainWindow
     private void WatchMemory()
     {
         long now = Environment.TickCount64, mb;
-        try { using var p = Process.GetCurrentProcess(); mb = p.PrivateMemorySize64 / 1048576; }
+        try { mb = Me.PrivateMemorySize64 / 1048576; }
         catch { return; }
         if (_memBase == 0 || mb < _memBase || now - _memBaseAt > 120_000) { _memBase = mb; _memBaseAt = now; return; }
         if (mb - _memBase < 150) return;
@@ -149,7 +153,7 @@ public partial class MainWindow
 
     private static TimeSpan CpuTime()
     {
-        try { using var p = Process.GetCurrentProcess(); return p.TotalProcessorTime; }
+        try { return Me.TotalProcessorTime; }
         catch { return TimeSpan.Zero; }
     }
 

@@ -322,6 +322,27 @@ public sealed partial class CharacterView : FrameworkElement
 
     private static Brush Frozen(Brush b) { b.Freeze(); return b; }
 
+    // the characters' own colours: made once, not again for every drawing (a character redraws up to 30 times a second)
+    private static readonly Brush CatNose = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0x8F, 0xA3)));
+    private static readonly Brush FishBody = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A)));
+    private static readonly Brush FishShine = Frozen(new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)));
+    private static readonly Brush PlanetRing = Frozen(new SolidColorBrush(Color.FromArgb(0xD0, 0xFF, 0xD6, 0x0A)));
+    private static readonly Brush SlimeShine = Frozen(new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)));
+    private static readonly Brush BunnyPink = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB3, 0xC6)));
+    private static readonly Brush OwlBelly = Frozen(new SolidColorBrush(Color.FromRgb(0xE9, 0xD8, 0xBF)));
+    private static readonly Brush OwlAmber = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB3, 0x40)));
+    private static readonly Brush DinoPlates = Frozen(new SolidColorBrush(Color.FromRgb(0x2E, 0x8B, 0x3E)));
+    private static readonly Brush CloudDrop = Frozen(new SolidColorBrush(Color.FromRgb(0x64, 0xD2, 0xFF)));
+    private static readonly Brush ClaudeBrush = Frozen(new SolidColorBrush(Color.FromRgb(0xD9, 0x77, 0x57)));
+    private static readonly Pen RingPen = FrozenPen(new Pen(PlanetRing, 1.3));
+    private static readonly Brush ClawdShade = Frozen(new SolidColorBrush(Color.FromRgb(0xB8, 0x5C, 0x40)));
+    private static readonly Brush ClawdDark = Frozen(new SolidColorBrush(Color.FromRgb(0x14, 0x10, 0x0E)));
+    private static readonly Brush ClawdMetal = Frozen(new SolidColorBrush(Color.FromRgb(0xA4, 0xA6, 0xAC)));
+    private static readonly Brush ClawdScreen = Frozen(new SolidColorBrush(Color.FromRgb(0xF4, 0xE9, 0xDC)));
+    private static readonly Pen ClawdInk = FrozenPen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0x2A, 0x19, 0x12))), 0.8) { LineJoin = PenLineJoin.Round });
+
+    private static Pen FrozenPen(Pen p) { p.Freeze(); return p; }
+
     private void Blush(DrawingContext dc, double x, double y, double r)
     {
         double a = Mood == CharacterMood.Sleep ? 0.5 : _happy > 0 ? 1 : 0.8;
@@ -382,7 +403,7 @@ public sealed partial class CharacterView : FrameworkElement
         Eye(dc, cx - 4.2, y, 2.6, 3.0, mood, _dark, _fg, small: true);
         Eye(dc, cx + 4.2, y, 2.6, 3.0, mood, _dark, _fg, small: true);
         // nose and whiskers
-        dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xFF, 0x8F, 0xA3)), null, new Point(cx, y + 3.4), 1.1, 0.8);
+        dc.DrawEllipse(CatNose, null, new Point(cx, y + 3.4), 1.1, 0.8);
         var wp = new Pen(_dark, 0.6);
         dc.DrawLine(wp, new Point(cx - 9.5, y + 3), new Point(cx - 5.5, y + 3.6));
         dc.DrawLine(wp, new Point(cx + 9.5, y + 3), new Point(cx + 5.5, y + 3.6));
@@ -457,7 +478,7 @@ public sealed partial class CharacterView : FrameworkElement
         double y = cy + Math.Sin(_t * 3) * 1.2 + _jump.Value * 0.1;
         double wag = Math.Sin(_t * (9 + _beat * 8)) * 2.4;
 
-        var body = new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A));
+        var body = FishBody;
         var tail = new StreamGeometry();
         using (var c = tail.Open())
         {
@@ -467,7 +488,7 @@ public sealed partial class CharacterView : FrameworkElement
         }
         dc.DrawGeometry(body, null, tail);
         dc.DrawEllipse(body, null, new Point(x, y), 7, 4.8);
-        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF)), null, new Point(x + dir * 1, y - 1.6), 4, 1.6);
+        dc.DrawEllipse(FishShine, null, new Point(x + dir * 1, y - 1.6), 4, 1.6);
         Eye(dc, x + dir * 3.6, y - 0.8, 1.9, 1.9, mood, Brushes.White, Brushes.Black, small: true);
 
         // bubbles
@@ -491,7 +512,7 @@ public sealed partial class CharacterView : FrameworkElement
         Eye(dc, cx + 2.6, y - 0.6, 1.9, 2.4, mood, Brushes.White, Brushes.Black, small: true);
         // ring in front
         dc.PushTransform(new RotateTransform(-14, cx, y));
-        dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(0xD0, 0xFF, 0xD6, 0x0A)), 1.3),
+        dc.DrawGeometry(null, RingPen,
             new EllipseGeometry(new Point(cx, y + 0.5), 12, 3.2));
         dc.Pop();
         dc.DrawEllipse(planet, null, new Point(cx, y - 3.2), 6.2, 4.4); // hide the far half of the ring
@@ -516,7 +537,7 @@ public sealed partial class CharacterView : FrameworkElement
             c.BezierTo(new Point(cx - rx, baseY - ry * 2.3), new Point(cx + rx, baseY - ry * 2.3), new Point(cx + rx, baseY), true, true);
         }
         dc.DrawGeometry(green, null, g);
-        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)), null, new Point(cx - rx * 0.4, baseY - ry * 1.25), 2.2, 1.2);
+        dc.DrawEllipse(SlimeShine, null, new Point(cx - rx * 0.4, baseY - ry * 1.25), 2.2, 1.2);
         double ey = baseY - ry * 0.85;
         Eye(dc, cx - 3.4, ey, 2.3, 2.7, mood, Brushes.White, Brushes.Black, small: true);
         Eye(dc, cx + 3.4, ey, 2.3, 2.7, mood, Brushes.White, Brushes.Black, small: true);
@@ -566,7 +587,7 @@ public sealed partial class CharacterView : FrameworkElement
         // long ears that flop with the beat and droop when asleep
         double flop = mood == CharacterMood.Music ? Math.Sin(_t * 7) * (6 + _beat * 14) : Math.Sin(_t * 1.4) * 3;
         double droop = mood == CharacterMood.Sleep ? 38 : 0;
-        var pink = new SolidColorBrush(Color.FromRgb(0xFF, 0xB3, 0xC6));
+        var pink = BunnyPink;
         foreach (var side in new[] { -1, 1 })
         {
             dc.PushTransform(new RotateTransform(side * (12 + droop) + flop * side, cx + side * 3.4, y - 3));
@@ -583,7 +604,7 @@ public sealed partial class CharacterView : FrameworkElement
     private void DrawOwl(DrawingContext dc, double cx, double y, CharacterMood mood)
     {
         var body = new LinearGradientBrush(Color.FromRgb(0x9C, 0x7B, 0x5B), Color.FromRgb(0x6E, 0x52, 0x3A), 90);
-        var belly = new SolidColorBrush(Color.FromRgb(0xE9, 0xD8, 0xBF));
+        var belly = OwlBelly;
         // head tilts towards the cursor, like a curious owl
         dc.PushTransform(new RotateTransform(_lookX * 9, cx, y + 4));
         var tufts = new StreamGeometry();
@@ -596,7 +617,7 @@ public sealed partial class CharacterView : FrameworkElement
         dc.DrawEllipse(body, null, new Point(cx, y + 1), 10, 8.5);
         dc.DrawEllipse(belly, null, new Point(cx, y + 5.5), 5.5, 4);
         // big round eyes with amber rims
-        var amber = new SolidColorBrush(Color.FromRgb(0xFF, 0xB3, 0x40));
+        var amber = OwlAmber;
         foreach (var side in new[] { -1, 1 })
         {
             dc.DrawEllipse(amber, null, new Point(cx + side * 4.4, y - 0.5), 4.2, 4.2);
@@ -636,7 +657,7 @@ public sealed partial class CharacterView : FrameworkElement
                 c.BeginFigure(new Point(px - 1.6, py + 2), true, true); c.LineTo(new Point(px, py - 1.6), true, true); c.LineTo(new Point(px + 1.6, py + 2), true, true);
             }
         }
-        dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(0x2E, 0x8B, 0x3E)), null, plates);
+        dc.DrawGeometry(DinoPlates, null, plates);
         dc.DrawRoundedRectangle(green, null, new Rect(cx - 6, baseY - 8, 14, 10), 5, 5);
         dc.DrawEllipse(green, null, new Point(cx + 7, baseY - 6), 4.6, 3.8);           // head
         dc.DrawRectangle(green, null, new Rect(cx - 4, baseY + 1, 2.4, 2.4 + stomp * 0.4));
@@ -687,7 +708,7 @@ public sealed partial class CharacterView : FrameworkElement
         Eye(dc, cx - 3, y + 1, 1.7, 2, mood, _dark, _fg, small: true);
         Eye(dc, cx + 3, y + 1, 1.7, 2, mood, _dark, _fg, small: true);
         // it rains while asleep, sparkles with music
-        var drop = new SolidColorBrush(Color.FromRgb(0x64, 0xD2, 0xFF));
+        var drop = CloudDrop;
         if (mood == CharacterMood.Sleep || mood == CharacterMood.Music)
         {
             for (int i = 0; i < 3; i++)
@@ -712,8 +733,7 @@ public sealed partial class CharacterView : FrameworkElement
     private void DrawClaude(DrawingContext dc, double cx, double cy, CharacterMood mood)
     {
         if (mood != _lastMood) { _moodSince = _t; _lastMood = mood; }
-        var orange = new SolidColorBrush(ClaudeOrange);
-        orange.Freeze();
+        var orange = ClaudeBrush;
         double speed = mood is CharacterMood.Think or CharacterMood.Typing ? 5.5 : mood == CharacterMood.Sleep ? 0.9 : 2.0;
         double depth = mood == CharacterMood.Music ? 0.14 + _beat * 0.32 : mood == CharacterMood.Sleep ? 0.05 : 0.17;
         if (_happy > 0) depth = 0.3;
@@ -868,14 +888,12 @@ public sealed partial class CharacterView : FrameworkElement
         bool typing = side && _lid >= 1;
 
         const double p = 1.9;                      // one "pixel"
-        var body = new SolidColorBrush(ClaudeOrange);
-        var shade = new SolidColorBrush(Color.FromRgb(0xB8, 0x5C, 0x40));
-        var dark = new SolidColorBrush(Color.FromRgb(0x14, 0x10, 0x0E));
-        var metal = new SolidColorBrush(Color.FromRgb(0xA4, 0xA6, 0xAC));
-        var screen = new SolidColorBrush(Color.FromRgb(0xF4, 0xE9, 0xDC));
-        body.Freeze(); shade.Freeze(); dark.Freeze(); metal.Freeze(); screen.Freeze();
-        var ink = new Pen(new SolidColorBrush(Color.FromRgb(0x2A, 0x19, 0x12)), 0.8) { LineJoin = PenLineJoin.Round };
-        ink.Freeze();
+        var body = ClaudeBrush;
+        var shade = ClawdShade;
+        var dark = ClawdDark;
+        var metal = ClawdMetal;
+        var screen = ClawdScreen;
+        var ink = ClawdInk;
 
         // whole-body motion
         double bob = mood switch
