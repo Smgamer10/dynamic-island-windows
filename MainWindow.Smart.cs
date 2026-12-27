@@ -170,8 +170,11 @@ public partial class MainWindow
     /// <summary>A small machine: the snow over the whole screen costs it more than it can spare.</summary>
     private static readonly bool SmallMachine = AutoLite || TotalRamGb <= 8.5;
 
-    /// <summary>Half the screen's frames on battery or on a small machine; all of them on a strong PC plugged in.</summary>
-    private bool SnowHalfRate => _onBattery || _energySaver || _batterySaver || SmallMachine || _slowPcSeen;
+    /// <summary>
+    /// Half the screen's frames on battery or on a small machine, and on any machine whose own animations come late
+    /// (_motionTrim: the same test the island's frames use); all of them on a strong PC plugged in.
+    /// </summary>
+    private bool SnowHalfRate => _onBattery || _energySaver || _batterySaver || SmallMachine || _slowPcSeen || _motionTrim;
 
     /// <summary>Tells the snowfall how often to draw (it reads nothing itself).</summary>
     private void UpdateSnowRate()
@@ -180,7 +183,8 @@ public partial class MainWindow
         d3d.HalfRate = SnowHalfRate;
         Log.Write($"snowfall: {(SnowHalfRate ? "half the screen's frames" : "every frame of the screen")}: " +
                   (_onBattery ? "on battery" : "plugged in") + (SmallMachine ? ", small machine" : ", strong machine") +
-                  (_energySaver ? ", energy saver on" : "") + (_batterySaver ? ", 20 % or less" : "") + (_slowPcSeen ? ", slow pc seen" : ""));
+                  (_energySaver ? ", energy saver on" : "") + (_batterySaver ? ", 20 % or less" : "") + (_slowPcSeen ? ", slow pc seen" : "") +
+                  (_motionTrim ? ", late frames seen" : ""));
     }
 
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]

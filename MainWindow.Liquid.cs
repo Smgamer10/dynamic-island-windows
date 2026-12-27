@@ -44,6 +44,40 @@ public partial class MainWindow
     private bool _slowPcSeen;
     private int _animFrames, _animSlow;
 
+    // ---- the cheaper frame while the island moves (any PC that shows late frames, strong or not) ----
+    // Nothing is taken away: the look at rest is the same. Only the parts drawn again on every frame of a move
+    // cost less while it goes — the shadow's and the glass's blur, the content's blur, the outline's detail.
+    private bool _motionTrim;
+    private int _trimFrames, _trimLate;
+
+    /// <summary>Tests (--run smoothbench mine+trim): the cheaper frames forced on or off, to compare them.</summary>
+    internal static bool PerfCheapMotion;
+
+    /// <summary>Small machine, or one whose animations come late: the frames of a move are made cheaper.</summary>
+    private bool CheapMotion => SmallMachine || _motionTrim || PerfCheapMotion;
+
+    /// <summary>
+    /// Every frame the island draws: counts the late ones (over 20 ms) and, every 180, decides whether the frames of a
+    /// move should cost less (over 10 % late) or can cost the full price again (under 3 %). Hysteresis, so a single
+    /// hitch neither turns it on nor off.
+    /// </summary>
+    private void UpdateMotionTrim(double dt)
+    {
+        if (dt <= 0 || dt > 0.5) return;   // a pause, not a frame
+        _trimFrames++;
+        if (dt > 0.020) _trimLate++;
+        if (_trimFrames < 180) return;
+        double late = (double)_trimLate / _trimFrames;
+        _trimFrames = _trimLate = 0;
+        bool want = _motionTrim ? late > 0.03 : late > 0.10;
+        if (want == _motionTrim) return;
+        _motionTrim = want;
+        Log.Write($"motion: {late * 100:0.#}% of the frames late: cheaper frames while the island moves {(want ? "on" : "off")}");
+        ApplyBlurRadius();
+        ShadowMoving(_shadowMoving);
+        UpdateSnowRate();   // a machine whose frames come late gives the snow over the screen half its frames too
+    }
+
     private void CountAnimationFrame(double dt)
     {
         if (_settings.LiteGraphics != null || _slowPcSeen || _demoMedia != null) return;
@@ -448,7 +482,7 @@ public partial class MainWindow
     /// a whole has already moved after the pull; this is the extra reach of the part nearest the cursor.)
     /// Attached to the screen edge, the top stays on the edge.
     /// </summary>
-    private static Geometry FlowGeometry(double w, double h, double r, bool docked, Point lead, Vector pull, List<Point> pts)
+    private Geometry FlowGeometry(double w, double h, double r, bool docked, Point lead, Vector pull, List<Point> pts)
     {
         pts.Clear();
         double spread = 22 + h * 0.75;   // how wide the pulled-out part is
@@ -462,9 +496,11 @@ public partial class MainWindow
             pts.Add(new Point(x + pull.X * amount, y + pull.Y * amount));
         }
 
+        // cheaper frames: fewer points round the corners, the same curve to the eye on a moving outline
+        int arcStep = CheapMotion ? 5 : 3;
         void Arc(double cx, double cy, double fromDeg, double toDeg)
         {
-            int n = Math.Max(5, (int)(r * Math.PI / 2 / 3));
+            int n = Math.Max(4, (int)(r * Math.PI / 2 / arcStep));
             for (int i = 1; i <= n; i++)
             {
                 double a = (fromDeg + (toDeg - fromDeg) * i / n) * Math.PI / 180;
@@ -473,7 +509,8 @@ public partial class MainWindow
             }
         }
 
-        const double step = 4, ear = 9;
+        double step = CheapMotion ? 6 : 4;
+        const double ear = 9;
         if (docked)
         {
             pts.Add(new Point(-ear, 0));
@@ -533,9 +570,10 @@ public partial class MainWindow
             pts.Add(new Point(x + nx * d, y + ny * d));
         }
 
+        int arcStep = CheapMotion ? 7 : 4;
         void Arc(double cx, double cy, double fromDeg, double toDeg)
         {
-            int n = Math.Max(4, (int)(R * Math.PI / 2 / 4));
+            int n = Math.Max(3, (int)(R * Math.PI / 2 / arcStep));
             double step = (toDeg - fromDeg) / n * Math.PI / 180;
             for (int i = 1; i <= n; i++)
             {
@@ -545,7 +583,7 @@ public partial class MainWindow
             }
         }
 
-        const double seg = 5;
+        double seg = CheapMotion ? 7 : 5;
         pts.Add(new Point(R, 0));
         for (double x = R + seg; x < W - R; x += seg) Add(x, 0, 0, -1, seg);               // top
         Arc(W - R, R, -90, 0);                                                            // top-right
@@ -633,9 +671,10 @@ public partial class MainWindow
 
         // content comes into focus: a light blur first, sharp at rest (light: a big blur over a page costs frames)
         if (Lite) { el.Effect = null; return; }
-        var blur = new BlurEffect { Radius = 8, RenderingBias = RenderingBias.Performance };
+        double from = CheapMotion ? 3 : 8;   // a page-sized blur costs frames: lighter where a move is already heavy
+        var blur = new BlurEffect { Radius = from, RenderingBias = RenderingBias.Performance };
         el.Effect = blur;
-        var unblur = new DoubleAnimation(8, 0, TimeSpan.FromMilliseconds(300))
+        var unblur = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(300))
         {
             BeginTime = begin,
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
@@ -746,7 +785,7 @@ public partial class MainWindow
             var st = MorphScale(m.View);
             st.ScaleX = st.ScaleY = m.Scale.Value;
             // out of focus as it fades (none with light graphics: a blur over a whole page costs frames)
-            double blur = Lite ? 0 : MotionSpec.ContentBlur * (1 - o);
+            double blur = Lite ? 0 : (CheapMotion ? 2.5 : MotionSpec.ContentBlur) * (1 - o);
             if (blur > 0.3)
             {
                 m.Blur ??= new BlurEffect { RenderingBias = RenderingBias.Performance };

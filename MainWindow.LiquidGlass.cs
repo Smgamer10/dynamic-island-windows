@@ -48,7 +48,9 @@ public partial class MainWindow
     private bool _lensTried;
 
     private bool _blurMoving;
+    private bool _shadowMoving;
     private double _blurBase = 36;
+    private const double ShadowBlur = 34, ShadowBlurMoving = 15, ShadowDepth = 6, ShadowDepthMoving = 4;
 
     /// <summary>
     /// The island's outline is moving (it opens or folds): on a small machine a smaller blur does then — the same
@@ -56,15 +58,30 @@ public partial class MainWindow
     /// </summary>
     internal void FrostMoving(bool moving)
     {
-        if (moving == _blurMoving) return;
         _blurMoving = moving;
-        ApplyBlurRadius();
+        ApplyBlurRadius();   // a comparison: it writes the radius only when it must change
+    }
+
+    /// <summary>
+    /// The island's shadow is a big blur, drawn again on every frame of a move. Where the frames come late (and on a
+    /// small machine) a smaller blur does while it moves: the same shadow to the eye at that speed, a fraction of the
+    /// work. The full one comes back the frame it stops.
+    /// </summary>
+    internal void ShadowMoving(bool moving)
+    {
+        _shadowMoving = moving;
+        if (IslandShadow is not DropShadowEffect fx) return;
+        bool cheap = moving && CheapMotion;
+        double blur = cheap ? ShadowBlurMoving : ShadowBlur, depth = cheap ? ShadowDepthMoving : ShadowDepth;
+        if (Math.Abs(fx.BlurRadius - blur) > 0.01) fx.BlurRadius = blur;
+        if (Math.Abs(fx.ShadowDepth - depth) > 0.01) fx.ShadowDepth = depth;
     }
 
     private void ApplyBlurRadius()
     {
         if (FrostBlur.Effect is not BlurEffect b) return;
-        double want = _blurMoving && SmallMachine ? Math.Min(_blurBase, 10) : _blurBase;
+        // dragged, the glass's picture is taken again at the open rate: a smaller blur there too, same scene
+        double want = (_blurMoving || _dragging) && CheapMotion ? Math.Min(_blurBase, 8) : _blurBase;
         if (Math.Abs(b.Radius - want) > 0.01) b.Radius = want;
     }
 

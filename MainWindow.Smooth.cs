@@ -153,6 +153,7 @@ public partial class MainWindow
 
         if (flags.Contains("ab"))
         {
+            // "+trim": the cheaper frames of a move against the full ones, in the same run and under the same load
             // the same setup with one part taken out at a time, in turns, twice over: each part's cost measured under the
             // same load on the computer (single runs drift with whatever else the computer is doing)
             var parts = variant == "mine" ? new (string Name, Action Off, Action On)[]
@@ -184,6 +185,8 @@ public partial class MainWindow
                 ("nothing", () => { _settings.NewYearSnowfall = false; ApplySnow(); foreach (var w in _widgets.Values) w.Hide(); Garland.Visibility = Visibility.Collapsed; SnowLayer.Visibility = Visibility.Collapsed; },
                             () => { _settings.NewYearSnowfall = true; ApplySnow(); foreach (var w in _widgets.Values) w.Show(); Garland.Visibility = Visibility.Visible; SnowLayer.Visibility = Visibility.Visible; }),
             };
+            if (flags.Contains("trim"))
+                parts = [.. parts, ("cheaper frames while it moves", () => PerfCheapMotion = false, () => PerfCheapMotion = true)];
             for (int round = 0; round < (flags.Contains("gates") || variant == "mine" ? 3 : 2); round++)
                 foreach (var (name, off, on) in parts)
                 {
