@@ -54,6 +54,7 @@ public partial class MainWindow
         {
             _slowPcSeen = true;
             Log.Write($"slow animations ({_animSlow}/{_animFrames} late frames): light graphics on");
+            UpdateSnowRate();   // late frames here: the snow loses every other one too
             ApplyGlass(); UpdateAuraVisibility();
             ShowToast("", L.T("Включена облегчённая графика"), L.T("Анимации шли рывками — эффекты выключены для плавности. Вернуть: Настройки → Внешний вид → Графика."));
         }

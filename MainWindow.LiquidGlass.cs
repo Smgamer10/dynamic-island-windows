@@ -47,12 +47,34 @@ public partial class MainWindow
     private bool _frostShiftedOff;
     private bool _lensTried;
 
+    private bool _blurMoving;
+    private double _blurBase = 36;
+
+    /// <summary>
+    /// The island's outline is moving (it opens or folds): on a small machine a smaller blur does then — the same
+    /// glass, a fraction of the work — and the full one comes back the frame it stops.
+    /// </summary>
+    internal void FrostMoving(bool moving)
+    {
+        if (moving == _blurMoving) return;
+        _blurMoving = moving;
+        ApplyBlurRadius();
+    }
+
+    private void ApplyBlurRadius()
+    {
+        if (FrostBlur.Effect is not BlurEffect b) return;
+        double want = _blurMoving && SmallMachine ? Math.Min(_blurBase, 10) : _blurBase;
+        if (Math.Abs(b.Radius - want) > 0.01) b.Radius = want;
+    }
+
     /// <summary>Lighter blur than plain frost: matte, yet you can tell what's behind and see it bend.</summary>
     private void ApplyLiquidBlur()
     {
         if (LiquidGlass && !_lensTried) { _lensTried = true; _lens = LiquidLensEffect.TryCreate(); }
         var lens = LiquidGlass ? _lens : null;
-        if (FrostBlur.Effect is BlurEffect b) b.Radius = lens != null ? 22 : LiquidGlass ? 6 : 36;
+        _blurBase = lens != null ? 22 : LiquidGlass ? 6 : 36;
+        ApplyBlurRadius();
         if (FrostLens.Effect == lens) return;
         FrostLens.Effect = lens;
         // the lens's picture is exactly the island and a band around it; the clear box keeps that size whatever is drawn

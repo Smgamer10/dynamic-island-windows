@@ -3628,6 +3628,8 @@ public partial class MainWindow : Window
 
         bool liquid = StepLiquid(dt) | StepLens(dt) | StepRings(dt);
         bool content = StepContent(dt);
+        // while the island grows or folds, a small machine blurries less: the glass looks the same and costs far less
+        FrostMoving(!(_w.IsSettled && _h.IsSettled));
 
         // the size has arrived: fit the window to it now, even if the outline keeps moving with the music
         if (!_windowFitted && _w.IsSettled && _h.IsSettled)

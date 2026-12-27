@@ -155,6 +155,7 @@ public partial class MainWindow
         Log.Write($"power: {(onBattery ? "on battery" : "plugged in")}{(energy ? ", energy saver on" : "")}{(low ? ", 20 % or less" : "")}: " +
                   (Lite ? "light graphics" : LiquidGlassWanted && !LiquidGlass ? "glass without the lens" : "full graphics"));
         ApplyGlass(); UpdateAuraVisibility(); ApplyScene(); Remeasure();
+        UpdateSnowRate();   // the snow gives up half its frames on battery
         if (low && !wasLow) ShowToast("", L.T("Мало заряда — облегчённая графика"), L.T("Эффекты вернутся, когда подключите зарядку"));
     }
 
@@ -162,5 +163,45 @@ public partial class MainWindow
     {
         try { return global::Windows.System.Power.PowerManager.EnergySaverStatus == global::Windows.System.Power.EnergySaverStatus.On; }
         catch (Exception e) { Log.Write("energy saver: " + e.GetType().Name + ": " + e.Message); return false; }
+    }
+
+    // ------------------------------------------------------------------ the snow's frames
+
+    /// <summary>A small machine: the snow over the whole screen costs it more than it can spare.</summary>
+    private static readonly bool SmallMachine = AutoLite || TotalRamGb <= 8.5;
+
+    /// <summary>Half the screen's frames on battery or on a small machine; all of them on a strong PC plugged in.</summary>
+    private bool SnowHalfRate => _onBattery || _energySaver || _batterySaver || SmallMachine || _slowPcSeen;
+
+    /// <summary>Tells the snowfall how often to draw (it reads nothing itself).</summary>
+    private void UpdateSnowRate()
+    {
+        if (_snowfall is not Views.Direct3DSnowfall d3d || d3d.HalfRate == SnowHalfRate) return;
+        d3d.HalfRate = SnowHalfRate;
+        Log.Write($"snowfall: {(SnowHalfRate ? "half the screen's frames" : "every frame of the screen")}: " +
+                  (_onBattery ? "on battery" : "plugged in") + (SmallMachine ? ", small machine" : ", strong machine") +
+                  (_energySaver ? ", energy saver on" : "") + (_batterySaver ? ", 20 % or less" : "") + (_slowPcSeen ? ", slow pc seen" : ""));
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public uint Length, MemoryLoad;
+        public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+    /// <summary>The memory the PC has in GB (99 where Windows won't say: then it counts as a strong machine).</summary>
+    private static double TotalRamGb
+    {
+        get
+        {
+            try
+            {
+                var m = new MemoryStatus { Length = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MemoryStatus>() };
+                return GlobalMemoryStatusEx(ref m) ? m.TotalPhys / 1073741824.0 : 99;
+            }
+            catch { return 99; }
+        }
     }
 }

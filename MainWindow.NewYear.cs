@@ -182,6 +182,7 @@ public partial class MainWindow
                 catch (InvalidOperationException) { return false; }
             };
             _snowfall.Closed += (_, _) => { _snowfall = null; MagCapture.Also = IntPtr.Zero; };
+            UpdateSnowRate();   // all the screen's frames on a strong PC plugged in, half of them on battery or a small one
         }
         else if (!SameRect(_snowfall.Monitor, monitor)) _snowfall.MoveTo(monitor);
         if (_snowfall.IsVisible) return;

@@ -110,6 +110,10 @@ public sealed unsafe class Direct3DSnowfall : ISnowfall
     private readonly Thread _thread;
     private readonly ManualResetEventSlim _wake = new(false);
     private volatile bool _shown, _stop;
+    private volatile bool _halfRate;
+    // half rate: the picture drawn now is shown for two frames of the screen
+    private long _lastDrawn;
+    private static readonly long HalfGap = Stopwatch.Frequency / 30 - Stopwatch.Frequency / 200;
     // times the graphics card was lost (a new driver, a reset): after three, WPF draws the snow
     private static int _lost;
 
@@ -313,6 +317,13 @@ public sealed unsafe class Direct3DSnowfall : ISnowfall
                 Native.WaitForSingleObjectEx(_waitable, 100, true);
                 long t0 = Stopwatch.GetTimestamp();
                 if (_wantW != _width || _wantH != _height) Resize();
+                // half rate: the screen's next frame comes too soon for the snow, so it waits for the one after
+                if (_halfRate && _lastDrawn != 0 && t0 - _lastDrawn < HalfGap)
+                {
+                    Thread.Sleep((int)Math.Max(1, (HalfGap - (t0 - _lastDrawn)) * 1000 / Stopwatch.Frequency));
+                    t0 = Stopwatch.GetTimestamp();
+                }
+                _lastDrawn = t0;
                 int hr = Frame(true);
                 Interlocked.Add(ref _busy, Stopwatch.GetTimestamp() - t0);
                 Interlocked.Increment(ref _frames);
@@ -415,6 +426,12 @@ public sealed unsafe class Direct3DSnowfall : ISnowfall
         }
     }
 
+    /// <summary>
+    /// Take every other frame of the screen: for a small machine, or one running on battery. Set by the island; the
+    /// drawing thread only reads it, and takes effect at its next picture.
+    /// </summary>
+    public bool HalfRate { get => _halfRate; set => _halfRate = value; }
+
     public void Show()
     {
         if (_hwnd == IntPtr.Zero) return;
@@ -428,6 +445,7 @@ public sealed unsafe class Direct3DSnowfall : ISnowfall
     public void Hide()
     {
         if (_hwnd == IntPtr.Zero || !Native.IsWindowVisible(_hwnd)) return;
+        _lastDrawn = 0;   // shown again: the first picture at once
         Native.ShowWindow(_hwnd, 0);
         _shown = false;
         _wake.Reset();
